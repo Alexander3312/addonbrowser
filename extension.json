@@ -1,0 +1,52 @@
+{
+    "$schema": "./node_modules/@pterodactyl/sdk/manifest.schema.json",
+    "id": "addonbrowser",
+    "name": "Addon Browser",
+    "version": "3.0.0",
+    "requires": {
+        "panel": "^2.0.0-dev",
+        "sdk": ">=2.0.0-beta.6 <3.0",
+        "php": "^8.3"
+    },
+    "description": "Browse and install mods and modpacks from Modrinth and CurseForge directly from the server panel.",
+    "author": "Alexander3312",
+    "provider": "AddonBrowser\\AddonBrowserProvider",
+    "ui": {
+        "entry": "dist/client.js",
+        "mode": "native",
+        "prefix": "ab",
+        "screens": [
+            {
+                "id": "addons",
+                "area": "server",
+                "path": "addons",
+                "nav": {
+                    "label": "Addons",
+                    "icon": "puzzle"
+                },
+                "permission": [
+                    "file.create"
+                ],
+                "when": {
+                    "eggTags": {
+                        "any": [
+                            "minecraft",
+                            "hytale",
+                            "palworld"
+                        ]
+                    }
+                }
+            },
+            {
+                "id": "overview",
+                "area": "admin",
+                "path": "addonbrowser",
+                "nav": {
+                    "label": "Addon Browser",
+                    "icon": "puzzle"
+                }
+            }
+        ]
+    },
+    "icon": "resources/icon.png"
+}

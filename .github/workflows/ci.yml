@@ -1,0 +1,55 @@
+name: Extension CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+# A newer push to the same branch or pull request cancels the build still running.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # The panel, for its SDK. It follows the tip of 2.0-develop: a red build can come from upstream.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pterodactyl/panel
+          ref: 2.0-develop
+          path: .panel
+          persist-credentials: false
+      - run: npm ci && npm run sdk:generate && npm run sdk:testing
+        working-directory: .panel
+      # The lockfile expects the SDK at ../../packages/sdk (the extension's place inside a panel):
+      # link it there, so `npm ci` installs exactly what the lockfile says.
+      - run: mkdir -p ../../packages && ln -s "$PWD/.panel/packages/sdk" ../../packages/sdk && npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0 (v2)
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer
+      - name: Lint PHP files
+        shell: bash
+        run: find src routes database scripts -type f -name '*.php' -print0 | xargs -0 -n1 sh -c 'php -l "$0" || exit 1'
+      # No "name": extensions are not Composer packages (the panel's scaffolder omits it).
+      - run: composer validate --strict --no-check-publish
+      - run: php scripts/check-game-config.php

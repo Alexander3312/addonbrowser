@@ -1,111 +1,90 @@
 # Addon Browser for Pterodactyl
 
-**Addon Browser** is a [Blueprint](https://blueprint.zip/) extension that adds an **Addons** tab to the Pterodactyl client panel: search, install and update mods and modpacks from [Modrinth](https://modrinth.com) and [CurseForge](https://www.curseforge.com) without ever touching SFTP.
+**Addon Browser** is a native extension for Pterodactyl Panel 2.0 that adds an **Addons** tab to the server page: search, install and update mods and modpacks from [Modrinth](https://modrinth.com) and [CurseForge](https://www.curseforge.com) without ever touching SFTP.
+
+> **Branches.** `main` (this one) targets Pterodactyl 2.0 and its native extension model. The [Blueprint](https://blueprint.zip/) version for Pterodactyl 1.x lives on the `pterodactyl-1.x` branch. Coming from it? Read [`UPGRADING.md`](UPGRADING.md).
 
 ## Features
 
 - **Search & one-click install** for mods on Modrinth and CurseForge, written straight into the server's mod folder.
-- **Automatic game detection** from the server's nest — nothing to pick manually, the tab adapts itself.
-- **"Installed" badges** on search results: the addon recognizes mods already on the server, even the same mod published on both platforms, or renamed by hand — so you don't install the same mod twice under two different filenames (a common cause of a server crashing on boot).
-- **Full modpack installs** (Minecraft only for now), through the companion [`eggswitch`](https://github.com/Alexander3312/eggswitch) extension if it's installed: egg switch + reinstall, with a destructive-action confirmation and an optional backup first.
-- **Read-only admin screen**: known-mods overview, naming collisions, usage stats.
-
-## Folder Structure
-
-**Quick overview:**
-
-- `conf.yml` — extension metadata & config.
-- `app/AddonBrowserController.php` — HTTP routes: search, download, install.
-- `app/Services/` — one service per external platform (`ModrinthService`, `CurseForgeService`), plus the game config (`AddonGameMapService`) and the modpack install flow (`ModpackInstallService`).
-- `resources/scripts/components/server/addon/gameConfig.json` — **the per-game config**: platforms, loaders, allowed extensions, nest names, installed-mod detection settings, CurseForge game and class ids. This is the file to edit to add a new game, or to tweak an existing one.
-- `app/Jobs/` — background work: installed-mod detection, modpack manifest indexing. Never run on the request path.
-- `app/Models/` — the small referential used for installed-mod detection (`Mod`, `ModFile`).
-- `resources/scripts/components/server/addon/AddonBrowserContainer.tsx` — UI code (React + Tailwind).
-- `admin/controller.php` — the read-only admin screen.
-- `routes/web.php` — Blueprint routes.
+- **Automatic game detection** from the server's egg tags — nothing to pick manually, the tab adapts itself.
+- **"Installed" badges** on search results (Minecraft): the extension recognizes mods already on the server, even the same mod published on both platforms, or renamed by hand — so you don't install the same mod twice under two different filenames (a common cause of a server crashing on boot). Files it can't tell apart by name are checked in the background, with a progress bar.
+- **Full modpack installs** (Minecraft only for now), through the companion [Egg Switch](https://github.com/Alexander3312/eggswitch) extension if it's installed: the server is reinstalled with the pack, after a destructive-action confirmation and an optional backup.
+- **Read-only admin screen** (Admin → Addon Browser): the configured games, naming collisions between known mods, a journal, usage statistics, and the current state of each server, computed on demand.
 
 ## Supported games
 
-Minecraft (Modrinth + CurseForge), and CurseForge-only games such as Hytale and Palworld. Only Minecraft has been tested end-to-end so far — the per-game filtering itself is the same for every game, so the right mods should still show up for the others. Adding another game only needs a new entry in `gameConfig.json` (see [Folder Structure](#folder-structure)), no code change.
+Minecraft (Modrinth + CurseForge), and the CurseForge-only games Hytale and Palworld. Only Minecraft has been tested end-to-end so far — the per-game filtering itself is the same for every game, so the right mods should still show up for the others. The "Installed" badges are currently Minecraft-only.
 
-Modpacks are Minecraft-only for now: other games get mods, but no "Modpacks" tab.
+Modpacks are Minecraft-only for now: other games get mods, but no "Modpacks" mode.
 
 ## Requirements
 
-- A Pterodactyl Panel with Blueprint (built against `beta-2026-08`).
-- PHP 8+, and a running queue worker (`pteroq`) — installed-mod detection and modpack indexing happen in background jobs, not on the request path.
-- Outbound HTTPS to `api.modrinth.com`, `cdn.modrinth.com`, `api.curseforge.com` and `edge.forgecdn.net`.
-- A free [CurseForge API key](https://console.curseforge.com/) to search CurseForge.
-- Optional: a personal Modrinth token (not required, but recommended).
-- Optional, for full modpack installs: the `eggswitch` extension and dedicated modpack eggs on your panel — see [Setting up modpack installs](#setting-up-modpack-installs-optional).
+- Pterodactyl Panel 2.0 (currently in beta) and PHP 8.3; `extension.json` has the exact versions.
+- A running queue worker (`pteroq`) — the installed-mods detection works in the background.
+- Redis.
+- PHP's `allow_url_fopen` turned on (the background checks read files from the server as a stream).
+- Outbound HTTPS to `api.modrinth.com`, `cdn.modrinth.com`, `api.curseforge.com` and `edge.forgecdn.net` (plus the CurseForge download hosts it redirects to).
+- A free [CurseForge API key](https://console.curseforge.com/) to search CurseForge. Without one, only Modrinth is offered.
+- Optional: a personal Modrinth token (not required, it only identifies your traffic).
+- Your eggs must carry the tag of their game (`minecraft`, `hytale`, `palworld`): the **Addons** tab only shows on servers whose egg has one.
+- Optional, for modpack installs: [Egg Switch](https://github.com/Alexander3312/eggswitch) 2.0 or later, and modpack eggs — see [Modpacks](#modpacks).
 
 ## Installation
 
-1. Download the latest `.blueprint` release, or build one from this repository.
-2. Upload it to your Pterodactyl root.
-3. Run `blueprint -i addonbrowser.blueprint`.
-4. Set `CURSEFORGE_API_KEY` (and optionally `MODRINTH_API_KEY`) in your panel's `.env`, then `php artisan config:cache`.
-5. Make sure your queue worker is running — the installed-mods badge won't appear without it.
+1. Get a `.pteroext` package: download a release, or build one from this repository (see [`DEVELOPMENT.md`](DEVELOPMENT.md#developing--testing)).
+2. **Admin → Extensions → Install**, choose the file and tick *Enable after install* — or, from the panel root:
 
-### Setting up modpack installs (optional)
+   ```bash
+   php artisan p:extension:install /path/to/addonbrowser.pteroext --enable
+   ```
 
-Full modpack installs (Minecraft only) need extra setup, because the eggs they rely on aren't shipped with the addon:
+3. Open **Admin → Extensions → Addon Browser** and enter the CurseForge API key (and optionally the Modrinth token and the log level). The keys are stored encrypted and shown masked.
+4. Make sure your queue worker is running — the installed-mods badge won't appear without it.
 
-1. Install the [`eggswitch`](https://github.com/Alexander3312/eggswitch) extension (1.1.0 or later).
-2. Create (or reuse) one modpack egg per platform on your panel. Its install script must wipe the server first, then install the pack from these variables:
-   - **Modrinth**: `MODRINTH_PROJECT_ID` and `MODRINTH_VERSION_ID` (the version *number*, e.g. `13.5.0`, not the internal version id), typically with [`mrpack-install`](https://github.com/nothub/mrpack-install). `SERVER_JARFILE` gets the egg's default value.
-   - **CurseForge**: `PROJECT_ID` and `VERSION_ID` (the numeric CurseForge file id). Keep the CurseForge API key as an admin-only variable of the egg (`API_KEY`): the addon never sends it.
+Users must reload the panel to see the new tab.
 
-     The easy way: import the community [CurseForge Generic egg](https://github.com/pelican-eggs/minecraft/tree/main/java/curseforge) from pelican-eggs. It already uses these variables, keeps `API_KEY` hidden from server owners, and leaves the manifest the addon reads. The only change it needs is the wipe, added at the very top of its install script, right after `#!/bin/bash`:
+## Updating
+
+Install the new package the same way (from the command line, add `--replace`). The extension stays enabled, and the panel applies the database changes and restarts the queue workers by itself.
+
+**Coming from the Blueprint version (Addon Browser 2.0.x, for Pterodactyl 1.x)?** The settings must be entered again, the eggs must be tagged, and a few rules changed: everything is in [`UPGRADING.md`](UPGRADING.md). The mod reference (the database of known mods) is copied over automatically.
+
+## Modpacks
+
+Minecraft only. The server's owner (or a root admin) can replace the whole server with a modpack, in the "Modpacks" mode of the Addons tab. It's a full reinstall: every file of the server is deleted, with an optional safety backup first. Without the setup below, the Modpacks mode simply stays hidden.
+
+1. Install and enable the [Egg Switch](https://github.com/Alexander3312/eggswitch) extension, version 2.0 or later.
+2. Create (or reuse) one modpack egg per platform. Its install script must **wipe the server first**, then install the pack from these variables, which must be editable and viewable by the user:
+   - **Modrinth**: `MODRINTH_PROJECT_ID` and `MODRINTH_VERSION_ID` (the version *number*, e.g. `13.5.0`, not the internal version id), typically with [`mrpack-install`](https://github.com/nothub/mrpack-install). `mrpack-install` releases are published as `.tar.gz` archives: the egg must download and unpack the archive, not a bare `mrpack-install-linux` binary.
+   - **CurseForge**: `PROJECT_ID` and `VERSION_ID` (the numeric CurseForge file id). Keep the CurseForge API key as an admin-only variable of the egg (`API_KEY`): the extension never sends it.
+
+     The easy way: import the community [CurseForge Generic egg](https://github.com/pelican-eggs/minecraft/tree/main/java/curseforge) from pelican-eggs. It already uses these variables, keeps `API_KEY` hidden from server owners, and leaves the manifest the extension reads. The only change it needs is the wipe, added at the very top of its install script, right after `#!/bin/bash`:
 
      ```bash
      find /mnt/server -mindepth 1 -delete
      ```
 
      Then set your CurseForge API key in the egg's `API_KEY` variable.
-3. Allow both eggs for addon use in eggswitch's admin screen.
-4. Put their ids in your panel's `.env`, then run `php artisan config:cache`:
+3. Give both eggs the `minecraft` tag, so the Addons tab keeps working on a reinstalled server.
+4. In Egg Switch's admin screen, add both eggs to its list with **"for other extensions"** ticked.
+5. Put their ids in **Admin → Extensions → Addon Browser** (*Minecraft modpack egg (Modrinth)* / *(CurseForge)*). An egg's id is the number in its address in the admin area (`/panel/eggs/<id>`). Empty means off for that platform; an egg that lacks the variables above is ignored.
 
-   ```
-   ADDONBROWSER_MINECRAFT_MODPACK_EGG_MODRINTH=26
-   ADDONBROWSER_MINECRAFT_MODPACK_EGG_CURSEFORGE=18
-   ```
+When a modpack is installed, the extension pre-selects the right Java version for it. This works if the egg's Docker image labels start with `Java <n>` (e.g. `Java 21 (MC 1.20.5 - 1.21.x)`); otherwise there's simply no pre-selection. Which Minecraft versions need which Java is a list in `src/Support/MinecraftJavaImages.php`, updated by hand when a new Minecraft release moves to a newer Java.
 
-   (`26` and `18` are examples: use your own eggs' ids, shown in the admin panel under Nests. A platform without an id simply has no modpack installs.)
-
-When a modpack is installed, the addon pre-selects the right Java version for it. This works if the egg's Docker image labels start with `Java <n>` (e.g. `Java 21 (MC 1.20.5 - 1.21.x)`); otherwise there's simply no pre-selection. Which Minecraft versions need which Java is hardcoded in `app/Support/MinecraftJavaImages.php` (`THRESHOLDS` and `FALLBACK_LABEL`): when a new Minecraft release moves to a newer Java, that list has to be updated by hand.
-
-For the installed-mods badge to recognize a modpack's mods right after the install, the egg should leave the pack's manifest at the server root: `modpack.json` (what `mrpack-install` leaves) for Modrinth, `manifest.json` or `client.manifest.json` for CurseForge. Without it, the mods are still recognized later, just more slowly.
-
-Without this setup, the "Modpacks" tab simply stays hidden.
+The pack itself is downloaded and unpacked by the egg's install script, not by the extension. While the server reinstalls, the panel shows its own installer page; afterwards, the Addons tab shows the result. For the "Installed" badge to recognize the pack's mods right away, the egg should leave the pack's manifest at the server root: `packstate.json` or `modpack.json` (what `mrpack-install` leaves) for Modrinth, `manifest.json` or `client.manifest.json` for CurseForge. Without it, the mods are still recognized later, just more slowly.
 
 ## Uninstalling
 
-`blueprint -remove addonbrowser`. The known-mods tables are kept (Blueprint doesn't roll back migrations on removal) — nothing is lost if you reinstall later. The addon's `config/addonbrowser.php` is removed, but its values live in your `.env`, which isn't touched.
+`php artisan p:extension:remove addonbrowser` (or the **Remove** button). The extension's files and **its settings** are deleted (the keys and egg ids must be entered again after a reinstall); **its database tables are kept**, so the mod reference (the database of known mods) isn't lost. To erase that data too, drop the `ext_addonbrowser_*` tables and delete their rows (`2026_…_addonbrowser_…`) from the panel's `migrations` table.
 
-## Updating
+## Adding or tweaking a game
 
-Install the new `.blueprint` the same way. The install redeploys `config/addonbrowser.php` from the new version (your settings stay in `.env`), and Blueprint's own install step already runs `php artisan queue:restart`, so the queue worker picks up the new job code without anything extra to do.
+Everything about a game lives in **`resources/gameConfig.json`**: its platforms, loaders, allowed file extensions, target folder, egg tags, installed-mods detection settings and CurseForge ids. A new game also needs its egg tag in `extension.json` (`when.eggTags`), so the tab shows on its servers. Details in [`DEVELOPMENT.md`](DEVELOPMENT.md#game-detection).
 
-## How it Works
+## Developing & local testing
 
-### Frontend
-
-`AddonBrowserContainer.tsx` (React + Tailwind): search, filters (game version, loader, sort), a version picker that highlights the one already installed, and the modpack install flow.
-
-### Backend
-
-`AddonBrowserController` dispatches to a service per platform (`ModrinthService`, `CurseForgeService`), with `AddonGameMapService` reading the per-game configuration and `ModpackInstallService` handling the egg switch. Installed-mod detection has its own small referential (two tables, fed only by background jobs and official API data — never by anything a client submits).
-
-### Security
-
-- `file.create` is re-checked by Pterodactyl's own policy on every server-scoped route, never cached or assumed.
-- Downloads are restricted to an allow-list of CDN hosts, with redirects followed manually and re-validated at every hop (no SSRF via a compromised or misconfigured redirect).
-- A downloaded file's name always comes from the official CDN URL, never from anything the browser sends.
-
-## Developing & Local Testing
-
-There's no automated test suite yet. See [`DEVELOPMENT.md`](DEVELOPMENT.md) for how to verify a change (on a dedicated development panel), [`architecture-addonbrowser-addon.md`](architecture-addonbrowser-addon.md) for the reasoning behind every non-obvious decision, and [`TODO.md`](TODO.md) for known gaps. Most of the code was written with heavy AI assistance (Claude).
+See [`DEVELOPMENT.md`](DEVELOPMENT.md) for how the extension works, how to build and test it (on a dedicated development panel), [`architecture-addonbrowser-addon.md`](architecture-addonbrowser-addon.md) for the reasoning behind every non-obvious decision, and [`TODO.md`](TODO.md) for known gaps. Most of the code was written with heavy AI assistance (Claude).
 
 ## Contributing
 

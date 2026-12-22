@@ -1,0 +1,81 @@
+{
+  "minecraft": {
+    "label": "Minecraft",
+    "platforms": [
+      "modrinth",
+      "curseforge"
+    ],
+    "game_versions": "minecraft",
+    "loaders": [
+      "fabric",
+      "forge",
+      "neoforge",
+      "quilt"
+    ],
+    "target_folder": "mods",
+    "allowed_extensions": [
+      "jar",
+      "zip"
+    ],
+    "egg_tags": [
+      "minecraft"
+    ],
+    "installed_detection": {
+      "extensions": [
+        "jar"
+      ],
+      "normalizer": "minecraft"
+    },
+    "curseforge": {
+      "game_id": 432,
+      "mod_class_ids": [
+        6
+      ],
+      "modpack_class_id": 4471
+    }
+  },
+  "hytale": {
+    "label": "Hytale",
+    "platforms": [
+      "curseforge"
+    ],
+    "target_folder": "mods",
+    "allowed_extensions": [
+      "jar",
+      "zip"
+    ],
+    "egg_tags": [
+      "hytale"
+    ],
+    "curseforge": {
+      "game_id": 70216,
+      "mod_class_ids": [
+        9137
+      ]
+    }
+  },
+  "palworld": {
+    "label": "Palworld",
+    "platforms": [
+      "curseforge"
+    ],
+    "target_folder": "mods",
+    "allowed_extensions": [
+      "jar",
+      "zip"
+    ],
+    "egg_tags": [
+      "palworld"
+    ],
+    "curseforge": {
+      "game_id": 85196,
+      "mod_class_ids": [
+        6830,
+        6840,
+        6839,
+        6847,
+        6851
+      ]
+    }
+  }
+}

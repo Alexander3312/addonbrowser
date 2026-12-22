@@ -1,0 +1,12 @@
+{
+    "description": "Browse and install mods and modpacks from Modrinth and CurseForge directly from the server panel.",
+    "license": "GPL-3.0-only",
+    "autoload": {
+        "psr-4": {
+            "AddonBrowser\\": "src/"
+        }
+    },
+    "config": {
+        "autoloader-suffix": "AddonbrowserExtension"
+    }
+}
